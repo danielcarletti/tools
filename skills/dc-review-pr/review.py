@@ -34,7 +34,8 @@ Report extraction:
 
 Pure standard library — no pip install. Python 3.11+.
 
-Config (env vars; a .env file next to this script is auto-loaded):
+Config (env vars; a .env file next to this script is auto-loaded. The two secrets
+fall back to the macOS Keychain, service "dc-review-pr", account = variable name):
   POSTHOG_API_KEY            required. Personal API key with task:write scope.
   POSTHOG_PROJECT_ID         required. The number in your PostHog URL /project/<id>.
   POSTHOG_HOST               optional. Default https://us.posthog.com
@@ -113,9 +114,32 @@ def load_dotenv() -> None:
             os.environ.setdefault(key, value)
 
 
+KEYCHAIN_SERVICE = "dc-review-pr"
+
+
+def secret(name: str) -> str | None:
+    """Env var (incl. .env) first, then the macOS Keychain, so secrets need not sit on disk in plaintext."""
+    value = os.environ.get(name)
+    if value:
+        return value
+    try:
+        result = subprocess.run(
+            ["security", "find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", name, "-w"],
+            capture_output=True,
+            text=True,
+        )
+    except FileNotFoundError:
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
+
+
 class Config:
     def __init__(self, *, need_slack: bool) -> None:
-        self.api_key = self._require("POSTHOG_API_KEY")
+        self.api_key = secret("POSTHOG_API_KEY") or sys.exit(
+            "error: POSTHOG_API_KEY is required (Keychain or environment, see README)."
+        )
         self.project_id = self._require("POSTHOG_PROJECT_ID")
         self.host = os.environ.get("POSTHOG_HOST", "https://us.posthog.com").rstrip("/")
         self.repo = os.environ.get("DC_REVIEW_REPO", "PostHog/posthog")
@@ -128,9 +152,9 @@ class Config:
             self.reasoning_effort = DEFAULT_REASONING_EFFORT
         self.channel = os.environ.get("DC_REVIEW_CHANNEL", "").strip() or None
         self.github_integration_id = os.environ.get("DC_REVIEW_GITHUB_INTEGRATION_ID")
-        self.slack_webhook = os.environ.get("DC_REVIEW_SLACK_WEBHOOK")
+        self.slack_webhook = secret("DC_REVIEW_SLACK_WEBHOOK")
         if need_slack and not self.slack_webhook:
-            sys.exit("error: --slack requires DC_REVIEW_SLACK_WEBHOOK to be set (see .env).")
+            sys.exit("error: --slack requires DC_REVIEW_SLACK_WEBHOOK (Keychain or environment, see README).")
         if bool(self.runtime_adapter) ^ bool(self.model):
             sys.exit(
                 "error: DC_REVIEW_RUNTIME_ADAPTER and DC_REVIEW_MODEL must both be set "

@@ -5,7 +5,7 @@ Prefer the PostHog MCP `skill-update` tool when available (uses your connected
 session; no extra API key scopes needed). This script is a CLI fallback.
 
 Requires POSTHOG_API_KEY with llm_skill:write scope (in addition to task:write).
-Uses the same .env as review.py.
+Uses the same .env and Keychain items as review.py.
 """
 
 from __future__ import annotations
@@ -16,6 +16,8 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+from review import load_dotenv, secret
 
 SKILL_NAME = "dc-review-pr"
 SKILL_BODY_PATH = Path(__file__).resolve().parent / "skill-body.md"
@@ -28,24 +30,9 @@ SKILL_DESCRIPTION = (
 )
 
 
-def load_dotenv() -> None:
-    env_path = Path(__file__).resolve().parent / ".env"
-    if not env_path.is_file():
-        return
-    for raw in env_path.read_text().splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        key = key.strip()
-        value = value.strip().strip('"').strip("'")
-        if key:
-            os.environ.setdefault(key, value)
-
-
 def main() -> None:
     load_dotenv()
-    api_key = os.environ.get("POSTHOG_API_KEY")
+    api_key = secret("POSTHOG_API_KEY")
     project_id = os.environ.get("POSTHOG_PROJECT_ID")
     host = os.environ.get("POSTHOG_HOST", "https://us.posthog.com").rstrip("/")
     if not api_key or not project_id:
@@ -80,7 +67,7 @@ def main() -> None:
         if exc.code == 403 and "llm_skill:write" in detail:
             sys.exit(
                 "error: POSTHOG_API_KEY needs llm_skill:write scope to publish.\n"
-                "Create a personal API key with that scope, update .env, and re-run."
+                "Create a personal API key with that scope, update the Keychain item, and re-run."
             )
         sys.exit(f"error: publish failed: HTTP {exc.code}\n{detail}")
 

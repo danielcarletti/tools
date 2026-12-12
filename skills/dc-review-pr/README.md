@@ -10,15 +10,22 @@ Pure standard library, no `pip install`. Python 3.11+.
 cp .env.example .env
 ```
 
-Fill in `.env` (gitignored, auto-loaded; real env vars win):
+Store the secrets in the macOS Keychain (`-w` with no value prompts for it, so it stays out of shell history):
+
+```bash
+security add-generic-password -U -s dc-review-pr -a POSTHOG_API_KEY -w
+security add-generic-password -U -s dc-review-pr -a DC_REVIEW_SLACK_WEBHOOK -w   # only for --slack
+```
+
+Fill in the rest in `.env` (gitignored, auto-loaded; real env vars win, then `.env`, then the Keychain):
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `POSTHOG_API_KEY` | yes | | Personal API key with `task:write` (plus `llm_skill:write` to publish the skill). |
+| `POSTHOG_API_KEY` | yes | | Keychain. Personal API key with `task:write` (plus `llm_skill:write` to publish the skill). |
 | `POSTHOG_PROJECT_ID` | yes | | The number in your PostHog URL, `/project/<id>`. |
 | `POSTHOG_HOST` | no | `https://us.posthog.com` | API host. |
 | `DC_REVIEW_REPO` | no | `PostHog/posthog` | Target repo as `org/repo`. |
-| `DC_REVIEW_SLACK_WEBHOOK` | for `--slack` | | Slack incoming webhook URL. |
+| `DC_REVIEW_SLACK_WEBHOOK` | for `--slack` | | Keychain. Slack incoming webhook URL. |
 | `DC_REVIEW_CHANNEL` | no | unfiled | Task channel (Space) UUID. |
 | `DC_REVIEW_MODEL` | no | `claude-opus-5` | Model for the cloud run. Must pair with the runtime adapter. |
 | `DC_REVIEW_RUNTIME_ADAPTER` | no | `claude` | Agent runtime. |
